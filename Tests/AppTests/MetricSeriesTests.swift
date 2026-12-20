@@ -116,6 +116,31 @@ final class MetricSeriesTests: XCTestCase {
         }
     }
 
+    func testHourlyMetricSumsKeepVersionsAndUnattributedRequests() async throws {
+        try await withApp { app in
+            let hour = utcDate(2026, 6, 10, 9)
+            let end = utcDate(2026, 6, 10, 10)
+            let versions = ["2.0", "2.0", "1.0", nil]
+            let records = versions.map { version in
+                var record = makeMetric(name: "requests", category: "status_2xx", date: hour, value: .int(1))
+                record.fields["app_version"] = version.map(FieldValue.string)
+                return record
+            }
+
+            try await write(records, to: app)
+            let split = try await metricSeries(
+                name: "requests", values: "int", bucket: "hour", by: "version", source: "metric",
+                from: hour, to: end, on: app
+            )
+
+            XCTAssertEqual(split.map(\.version), [nil, "1.0", "2.0"])
+            XCTAssertEqual(split.flatMap(\.points).map(\.value), [.int(1), .int(1), .int(2)])
+
+            let combined = try await metricSeries(name: "requests", bucket: "hour", source: "metric", from: hour, to: end, on: app)
+            XCTAssertEqual(value(combined, "requests", hour), .int(4))
+        }
+    }
+
     func testIntMetricSumsFilteredByCategory() async throws {
         try await withApp { app in
             try await write(

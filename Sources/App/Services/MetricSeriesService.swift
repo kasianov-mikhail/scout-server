@@ -42,7 +42,7 @@ enum MetricSeriesService {
     }
 
     static func series(name: String?, category: String?, values: String?, bucket: Bucket, byVersion: Bool, source: Source?, reduce: Reduce = .sum, from: Date, to: Date, on database: any Database) async throws -> [MetricSeriesGroup] {
-        let constraints = Constraints(name: name, category: category, dateRange: bucket.start(of: from)..<to)
+        let constraints = Constraints(name: name, category: category, byVersion: byVersion, dateRange: bucket.start(of: from)..<to)
 
         var intTotals: [GroupKey: [Date: Int64]] = [:]
         if values != "double" {
@@ -211,13 +211,14 @@ enum MetricSeriesService {
             ? "CAST(SUM(value_int) AS BIGINT) AS total_int"
             : "SUM(value_double) AS total_double"
 
+        let version = constraints.byVersion ? "app_version, " : ""
         let rows = try await sql.raw(
             """
-            SELECT name, category, hour_epoch AS hour, \(unsafeRaw: total)
+            SELECT name, category, \(unsafeRaw: version)hour_epoch AS hour, \(unsafeRaw: total)
             FROM records
             WHERE record_type = \(bind: recordType) AND name IS NOT NULL
               AND hour_epoch >= \(bind: range.lowerBound) AND hour_epoch < \(bind: range.upperBound)
-            GROUP BY name, category, hour_epoch
+            GROUP BY name, category, \(unsafeRaw: version)hour_epoch
             """
         ).all(decoding: HourRow.self)
 
@@ -302,6 +303,7 @@ private struct HourRow: Decodable {
 private struct Constraints {
     let name: String?
     let category: String?
+    let byVersion: Bool
     let dateRange: Range<Date>
 
     var hourRange: Range<Int64> {
