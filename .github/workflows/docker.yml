@@ -131,7 +131,7 @@ jobs:
     needs: publish
     # Only main pushes refresh the :latest tag the server runs, so deploying on
     # a v* tag would just re-pull an unchanged image. Gate on the branch.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
     permissions:
       contents: read
     steps:
